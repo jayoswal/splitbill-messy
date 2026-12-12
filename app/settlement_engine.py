@@ -1,4 +1,5 @@
 from app.currency_utils import format_paise, parse_paise
+from app.models import transfer_payload
 
 
 def split_shares(paise, count):
@@ -20,7 +21,8 @@ def balances_for(expenses, members):
         amount = parse_paise(expense["amount"])
         participants = expense["participants"] or list(members)
         balances[expense["payer"]] += amount
-        for person, share in zip(participants, split_shares(amount, len(participants))):
+        shares = split_shares(amount, len(participants))
+        for person, share in zip(participants, shares, strict=True):
             balances[person] -= share
     return balances
 
@@ -36,7 +38,7 @@ def settle(expenses, members):
         debtor, owed = debtors[i]
         creditor, due = creditors[j]
         paid = min(owed, due)
-        transfers.append({"from": debtor, "to": creditor, "amount": format_paise(paid)})
+        transfers.append(transfer_payload(debtor, creditor, format_paise(paid)))
         debtors[i][1] -= paid
         creditors[j][1] -= paid
         if owed == paid:

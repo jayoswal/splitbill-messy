@@ -11,31 +11,40 @@ from app.settlement_engine import settle
 router = APIRouter()
 
 
-def _check_expense(payload, members):
-    if not isinstance(payload, dict):
-        raise ValueError("body")
-    payer = payload.get("payer")
-    if not isinstance(payer, str) or not payer.strip():
+def _check_payer(payer, members):
+    if not isinstance(payer, str) or payer not in members:
         raise ValueError("payer")
-    if payer not in members:
-        raise ValueError("payer")
-    amount = format_paise(parse_paise(payload.get("amount")))
-    description = payload.get("description") or ""
+    return payer
+
+
+def _check_description(description):
+    description = description or ""
     if not isinstance(description, str):
         raise ValueError("description")
-    chosen = payload.get("participants")
+    return description
+
+
+def _check_participants(chosen, members):
     if chosen is None or chosen == []:
-        chosen = list(members)
+        return list(members)
     if not isinstance(chosen, list):
         raise ValueError("participants")
-    cleaned = []
+    checked = []
     for person in chosen:
         if not isinstance(person, str) or person not in members:
             raise ValueError("participant")
-        if person in cleaned:
+        if person in checked:
             raise ValueError("duplicate")
-        cleaned.append(person)
-    return payer, amount, description, cleaned
+        checked.append(person)
+    return checked
+
+
+def _check_expense(payload, members):
+    payer = _check_payer(payload.get("payer"), members)
+    amount = format_paise(parse_paise(payload.get("amount")))
+    description = _check_description(payload.get("description"))
+    participants = _check_participants(payload.get("participants"), members)
+    return payer, amount, description, participants
 
 
 @router.post("/groups/{group_id}/expenses")
