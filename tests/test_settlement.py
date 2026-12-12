@@ -1,6 +1,6 @@
 import pytest
 
-from app.settlement_engine import split_shares
+from app import ledger
 
 
 def test_spec_example(add_expense, transfers):
@@ -36,20 +36,48 @@ def test_several_expenses_are_netted(add_expense, transfers):
 
 
 @pytest.mark.parametrize(
-    ("paise", "count", "expected"),
-    [
-        (10000, 3, [3400, 3300, 3300]),
-        (10100, 3, [3400, 3400, 3300]),
-        (9900, 3, [3300, 3300, 3300]),
-        (10050, 3, [3400, 3350, 3300]),
-        (100, 3, [100, 0, 0]),
-        (10000, 1, [10000]),
-    ],
+    ("amount", "dev", "rhea"),
+    [("100.00", "34.00", "33.00"), ("101.00", "34.00", "34.00"), ("99.00", "33.00", "33.00")],
 )
-def test_shares_add_up_to_the_bill(paise, count, expected):
-    shares = split_shares(paise, count)
-    assert shares == expected
-    assert sum(shares) == paise
+def test_leftover_rupees_on_a_first_bill(add_expense, transfers, amount, dev, rhea):
+    add_expense(amount=amount)
+    assert transfers() == [("Dev", "Asha", dev), ("Rhea", "Asha", rhea)]
+
+
+def test_paise_stay_with_the_earliest_name_on_the_bill(add_expense, transfers):
+    add_expense(amount="100.50")
+    assert transfers() == [("Dev", "Asha", "34.50"), ("Rhea", "Asha", "33.00")]
+
+
+def test_paise_stay_with_the_earliest_name_when_the_rupee_moves(add_expense, transfers):
+    add_expense(amount="1.00")
+    add_expense(amount="1.50")
+    assert transfers() == [("Dev", "Asha", "1.50"), ("Rhea", "Asha", "1.00")]
+
+
+def test_ties_go_to_the_earlier_name_when_counts_differ(add_expense, transfers):
+    add_expense(amount="1.00", participants=["Asha", "Dev", "Rhea"])
+    add_expense(amount="1.00", participants=["Asha", "Rhea", "Dev"])
+    assert transfers() == [("Rhea", "Asha", "1.00")]
+
+
+def test_leftover_rupee_comes_back_round(add_expense, transfers):
+    for _ in range(4):
+        add_expense(amount="1.00")
+    assert transfers() == [("Dev", "Asha", "2.00"), ("Rhea", "Asha", "1.00")]
+
+
+def test_person_missing_from_a_bill_is_skipped(add_expense, transfers):
+    add_expense(amount="1.00")
+    add_expense(amount="1.00", participants=["Dev", "Asha"])
+    add_expense(amount="1.00", participants=["Dev", "Rhea"])
+    assert transfers() == [("Dev", "Asha", "1.00"), ("Rhea", "Asha", "1.00")]
+
+
+def test_unbalanced_ledger_is_never_settled(client, group_id, add_expense, monkeypatch):
+    add_expense()
+    monkeypatch.setattr(ledger, "_shares", lambda journal, total, participants: [0, 0, 0])
+    assert client.get(f"/groups/{group_id}/settlement").status_code == 500
 
 
 def test_summary_names_each_transfer(client, group_id, add_expense):

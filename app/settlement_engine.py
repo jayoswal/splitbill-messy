@@ -1,44 +1,26 @@
+from app.currency_utils import format_paise
 from app.ledger import net_balances
 from app.models import transfer_payload
 
 
-def _money(paise: int) -> str:
-    whole, cents = divmod(paise, 100)
-    return f"{whole}.{cents:02d}"
-
-
-def _by_outstanding(balances: dict[str, int], group: list[str], positive: bool) -> list[tuple[int, str]]:
-    rank = {name: index for index, name in enumerate(group)}
-    rows = []
-    for name, amount in balances.items():
-        if positive and amount > 0:
-            rows.append((amount, name))
-        if not positive and amount < 0:
-            rows.append((-amount, name))
-    rows.sort(key=lambda item: (-item[0], -rank.get(item[1], 0)))
-    return rows
-
-
 def settle(expenses: list[dict], participants: list[str]) -> list[dict[str, str]]:
+    """Walk debtors and creditors in group order, paying the smaller remaining amount."""
     balances = net_balances(expenses)
-    debtors = _by_outstanding(balances, participants, positive=False)
-    creditors = _by_outstanding(balances, participants, positive=True)
-    owed = [amount for amount, _name in debtors]
-    due = [amount for amount, _name in creditors]
+    in_group_order = [(name, balances.get(name, 0)) for name in participants]
+    debtors = [[name, -paise] for name, paise in in_group_order if paise < 0]
+    creditors = [[name, paise] for name, paise in in_group_order if paise > 0]
     transfers: list[dict[str, str]] = []
     debtor_index = 0
     creditor_index = 0
     while debtor_index < len(debtors) and creditor_index < len(creditors):
-        paid = min(owed[debtor_index], due[creditor_index])
-        if paid == 0:
-            break
-        transfers.append(
-            transfer_payload(debtors[debtor_index][1], creditors[creditor_index][1], _money(paid))
-        )
-        owed[debtor_index] -= paid
-        due[creditor_index] -= paid
-        if owed[debtor_index] == 0:
+        debtor, owed = debtors[debtor_index]
+        creditor, due = creditors[creditor_index]
+        paid = min(owed, due)
+        transfers.append(transfer_payload(debtor, creditor, format_paise(paid)))
+        debtors[debtor_index][1] -= paid
+        creditors[creditor_index][1] -= paid
+        if owed == paid:
             debtor_index += 1
-        if due[creditor_index] == 0:
+        if due == paid:
             creditor_index += 1
     return transfers

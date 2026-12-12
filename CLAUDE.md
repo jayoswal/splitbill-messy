@@ -5,8 +5,13 @@
 ## Rules from the spec
 
 - Amounts are rupee strings with two decimal places, such as `"100.00"`.
-- Split each bill into whole rupees, in the order participants are listed. Each leftover ₹1 goes to the next earlier name.
-- Example: Asha pays `"100.00"` for Dev, Rhea, Asha. Dev pays Asha `34.00` and Rhea pays Asha `33.00`.
+- Split each bill into whole rupees, in the order participants are listed.
+- Count the leftover rupees each person has received on earlier expenses in the group. Each leftover ₹1 goes to the participant with the smallest count. Ties go to the earlier name on this expense.
+- Anyone not on an expense is skipped for that bill.
+- Paise under ₹1 stay with the earliest name on the expense and never change a count.
+- Example: Asha pays `"100.00"` for Dev, Rhea, Asha. Dev pays Asha `34.00` and Rhea pays Asha `33.00`. After a second identical dinner, each pays `67.00` in total.
+- Settle the net of every expense, in the order recorded. Walk debtors in group order and creditors in group order. Each transfer is the smaller remaining amount.
+- No one both pays and receives.
 - The payer is owed the full amount, then owes their own share like everyone else.
 - Paying only for yourself creates no transfer.
 - `POST /groups` returns `201` and `{id, name, participants}`.
@@ -18,10 +23,8 @@
 
 ## Choices this repo made where the spec is silent
 
-- Leftover paise go to the name after the leftover rupees: `"100.50"` for three is `34.00`, `33.50`, `33.00`.
 - Refuse `"100"`, `100`, `"₹100.00"` and `"0.00"` with `400`.
 - `participants: []` means the whole group.
-- List transfers in the group's order.
 
 ## Working rules
 
